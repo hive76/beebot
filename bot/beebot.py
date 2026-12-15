@@ -340,7 +340,8 @@ def reload_system_prompt_if_changed():
 
 # ── State ─────────────────────────────────────────────────────────────────────
 
-app = App(token=SLACK_BOT_TOKEN)
+# Socket Mode receives no HTTP requests to verify, and slack-sdk 3.50+ rejects an empty signing secret
+app = App(token=SLACK_BOT_TOKEN, request_verification_enabled=False)
 anthropic_client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY, timeout=30.0)
 
 # Rate limiting: {user_id: [timestamp, ...]}

@@ -18,6 +18,7 @@ Follows [Semantic Versioning](https://semver.org/): MAJOR.MINOR.PATCH
 - System prompt edits from `_beebot-prompt` apply from the next message after any sync, including the scheduled one — no restart needed. `/beebot-sync` no longer restarts the bot
 
 ### Fixed
+- BeeBot crashed at startup with slack-sdk 3.50 (`signing_secret must not be empty`): request verification is now off, as Socket Mode doesn't need it (#14)
 - BeeBot could get stuck reconnecting to Slack for days while looking healthy; slack-sdk upgraded to 3.50.0 (built-in Socket Mode reconnect fixes) (#14)
 - `/beebot-restart` now actually restarts the bot (sys.exit() in a Slack handler only ended a worker thread)
 - A `_beebot-prompt` doc containing both `{knowledge_base}` and any other `{...}` text no longer breaks every reply

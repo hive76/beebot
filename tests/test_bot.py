@@ -555,6 +555,19 @@ class TestHandleNewMembersMessage:
         assert "Ask me anything" in self.say.call_args.kwargs["text"]
 
 
+# ── Slack app construction ────────────────────────────────────────────────────
+
+class TestSlackApp:
+    def test_app_built_without_request_verification(self):
+        assert beebot.App.call_args.kwargs.get("request_verification_enabled") is False
+
+    def test_real_app_starts_without_signing_secret(self, monkeypatch):
+        """The tests replace App with a mock; build the real one so a startup crash fails CI."""
+        from slack_bolt import App as RealApp
+        monkeypatch.delenv("SLACK_SIGNING_SECRET", raising=False)
+        RealApp(token="xoxb-test", token_verification_enabled=False, request_verification_enabled=False)
+
+
 # ── Connection watchdog (#14) ─────────────────────────────────────────────────
 
 class TestConnectionWatchdog:
