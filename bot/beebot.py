@@ -11,6 +11,7 @@ import time
 import signal
 import logging
 import subprocess
+import threading
 from collections import defaultdict
 from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
@@ -619,6 +620,41 @@ def _live_test_eventbrite(token: str) -> str | None:
     return None
 
 
+class ConnectionWatchdog:
+    """Exit the process when the Slack connection stays down, so Docker restarts BeeBot.
+
+    The Socket Mode client can get stuck reconnecting forever while the process looks
+    healthy. A connection only counts as back after two checks in a row, because in
+    that loop each new session is briefly up before it closes again.
+    """
+
+    def __init__(self, client, max_down_sec: int = 180):
+        self.client = client
+        self.max_down_sec = max_down_sec
+        self.down_since: float | None = None
+        self.up_checks = 0
+
+    def check(self, now: float) -> bool:
+        """Record one check; return True when the connection has been down too long."""
+        if self.client.is_connected():
+            self.up_checks += 1
+            if self.up_checks >= 2:
+                self.down_since = None
+            return False
+        self.up_checks = 0
+        if self.down_since is None:
+            self.down_since = now
+        return now - self.down_since >= self.max_down_sec
+
+    def run(self, interval_sec: int = 30):
+        while True:
+            time.sleep(interval_sec)
+            if self.check(time.monotonic()):
+                log.error("Slack connection down for %d+ seconds — exiting so Docker restarts BeeBot",
+                          self.max_down_sec)
+                _exit_process(1)
+
+
 # ── Event Handlers ────────────────────────────────────────────────────────────
 
 def handle_new_member(body, say, logger):
@@ -1089,4 +1125,5 @@ if __name__ == "__main__":
         log.warning("EVENTBRITE credentials not configured — Eventbrite sync disabled")
     log.info("BeeBot v%s starting up %s", VERSION, BOT_EMOJI)
     handler = SocketModeHandler(app, SLACK_APP_TOKEN)
+    threading.Thread(target=ConnectionWatchdog(handler.client).run, daemon=True).start()
     handler.start()

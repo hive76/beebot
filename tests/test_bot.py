@@ -555,6 +555,53 @@ class TestHandleNewMembersMessage:
         assert "Ask me anything" in self.say.call_args.kwargs["text"]
 
 
+# ── Connection watchdog (#14) ─────────────────────────────────────────────────
+
+class TestConnectionWatchdog:
+    def _watchdog(self, states):
+        client = MagicMock()
+        client.is_connected.side_effect = states
+        return beebot.ConnectionWatchdog(client, max_down_sec=180)
+
+    def test_connected_never_exits(self):
+        wd = self._watchdog([True] * 20)
+        assert not any(wd.check(t * 30) for t in range(20))
+
+    def test_exits_after_down_too_long(self):
+        wd = self._watchdog([False] * 8)
+        results = [wd.check(t * 30) for t in range(8)]
+        assert results[:6] == [False] * 6   # 0..150 s
+        assert results[6] is True           # 180 s
+
+    def test_short_outage_does_not_exit(self):
+        wd = self._watchdog([False, False, True, True] + [False] * 6)
+        results = [wd.check(t * 30) for t in range(10)]
+        assert not any(results)             # reset after two good checks; 150 s since
+
+    def test_single_brief_connect_does_not_reset(self):
+        """In the stuck loop each new session is up for a moment before it closes."""
+        wd = self._watchdog([False, False, True, False, False, False, False])
+        results = [wd.check(t * 30) for t in range(7)]
+        assert results[-1] is True          # down since 0 s, now 180 s
+
+    def test_run_exits_process(self, monkeypatch):
+        wd = self._watchdog([False] * 10)
+        monkeypatch.setattr(beebot.time, "sleep", lambda s: None)
+        clock = iter(range(0, 1000, 30))
+        monkeypatch.setattr(beebot.time, "monotonic", lambda: next(clock))
+
+        class Exited(Exception):
+            pass
+
+        def fake_exit(code):
+            raise Exited(code)
+
+        monkeypatch.setattr(beebot, "_exit_process", fake_exit)
+        with pytest.raises(Exited) as exc:
+            wd.run()
+        assert exc.value.args == (1,)
+
+
 # ── load_knowledge_base ───────────────────────────────────────────────────────
 
 class TestLoadKnowledgeBase:
